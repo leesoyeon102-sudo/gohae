@@ -452,7 +452,10 @@ function showRead(b,msg){
   curMsg=msg;$('#readText').textContent=msg.text;
   var rep=h('button',{type:'button',class:'reportbtn',text:'신고'});
   rep.addEventListener('click',function(){confirmReport('bottle',msg.id,function(){rep.remove()})});
-  $('#readMeta').replaceChildren(h('span',{text:rel(msg.at)+'에 띄운 병'}),msg.official?h('span',{class:'tag',text:'운영자의 병'}):null,rep);
+  var meta=$('#readMeta');meta.replaceChildren();
+  meta.append(h('span',{text:rel(msg.at)+'에 띄운 병'}));
+  if(msg.official)meta.append(h('span',{class:'tag',text:'운영자의 병'}));
+  meta.append(rep);
   rt.value='';rb.disabled=true;clearErr('#replyErr');openSheet('#readSheet','#passBtn');
   cur=b;if(b&&b.mode==='float')b.mode='reading';countUpdate();
 }
