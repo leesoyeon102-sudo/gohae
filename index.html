@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>고해 (告海)</title>
+<meta name="claude:search" content="고해(告海), 바다에 고하는 곳. 해변에 서서 밤바다를 바라보는 3D 장면 위에서, 익명으로 고민과 비밀을 적은 쪽지를 유리병에 담아 띄워 보내고, 멀리서 흘러온 다른 사람의 병을 열어 읽거나 댓글을 남기는 작은 웹 서비스 시안입니다. 로우폴리 모래사장과 파도, 바다색 유리 질감의 둥근 버튼으로 이루어져 있습니다. 병 편지, 익명 쪽지, 메시지 인 어 보틀과 비슷합니다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap">
+<style>
+/* layout idea: full-bleed beach at night; sea-glass discs and panels float over it, one amber orb is the main action */
+:root{--night:#0b1a30;--ink:#f3f8fb;--ink-soft:rgba(243,248,251,.74);--edge:rgba(255,255,255,.38);--amber:#ffc978;--paper:#f4ead2;--paper-ink:#3a2f22;
+--ui:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;--hand:"Gaegu","Nanum Pen Script","Apple SD Gothic Neo",cursive;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:linear-gradient(#0b1a30,#2b4a63 62%,#1d4766);color:var(--ink);font-family:var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid rgba(255,255,255,.7);outline-offset:3px}
+.panel:focus{outline:none}
+.glass{background:linear-gradient(145deg,rgba(255,255,255,.26),rgba(255,255,255,.05) 62%),rgba(16,40,68,.44);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);border:1px solid var(--edge);box-shadow:0 10px 30px rgba(3,10,24,.32),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.1)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<canvas id="sea" aria-label="해변에서 바라본 밤바다 위에 유리병이 떠 있는 장면" role="img"></canvas>
+<style>
+#sea{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;touch-action:manipulation}
+.hud{position:fixed;z-index:5;left:16px;right:16px;top:max(14px,env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
+.brand{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;letter-spacing:-.02em;text-shadow:0 1px 10px rgba(3,10,24,.6)}
+.brand .hanja{font-size:12px;font-weight:500;letter-spacing:.08em;color:var(--ink-soft);margin-left:-2px;align-self:flex-end;padding-bottom:3px}
+.brand svg{width:22px;height:22px;color:var(--amber);filter:drop-shadow(0 0 8px rgba(255,201,120,.6))}
+.chip{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:14px;font-size:13px;font-weight:500;color:var(--ink-soft)}
+.chip b{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:700}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 10px 2px rgba(255,201,120,.7)}
+</style>
+<header class="hud">
+  <div class="brand">
+    고해<small class="hanja">告海</small>
+  </div>
+  <div class="chip glass" id="countPill"><i class="pulse"></i>떠 있는 병 <b id="count">0</b></div>
+</header>
+
+<div class="hint glass" id="hint" role="note">
+  <span>바다 위에서 빛나는 병을 눌러 열어보세요<br>열지 않은 병은 하루가 지나면 사라져요</span>
+  <button type="button" id="fbOpen" class="fb" hidden>병 하나 열어보기</button>
+  <button type="button" id="hintX" aria-label="안내 닫기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<style>
+.hint{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(98px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;min-height:38px;padding:7px 6px 7px 16px;border-radius:16px;font-size:13px;line-height:1.45;text-align:center;white-space:nowrap;width:max-content;max-width:calc(100% - 24px)}
+.hint .fb{width:auto;height:28px;padding:0 10px;font-size:12px;font-weight:600;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);opacity:1;white-space:nowrap}
+.hint button{display:grid;place-items:center;padding:0;width:28px;height:28px;border:0;border-radius:10px;background:transparent;opacity:.75}
+.hint button:hover{background:rgba(255,255,255,.14);opacity:1}
+.toast{position:fixed;z-index:20;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translate(-50%,-8px);padding:11px 18px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;max-width:calc(100% - 24px);text-align:center;line-height:1.45}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<div class="toast glass" id="toast" role="status" aria-live="polite"></div>
+
+<nav class="dock" aria-label="메뉴">
+  <button type="button" id="btnWrite">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4v3l2 3.2V19a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9.2L10 6V3z"/><path d="M10.5 12.5h3M10.5 15.5h3M10.5 18.5h1.5"/></svg>
+    <span>병 띄우기</span>
+  </button>
+  <button type="button" id="btnMine">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h8"/><circle cx="18" cy="17" r="1.2"/></svg>
+    <span>내가 띄운 병</span>
+    <i class="dot" id="dot" hidden></i>
+  </button>
+  <button type="button" id="btnPicked">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.3 3.6c.8.9 1.6 1.4 2.7 1.4s1.9-.5 2.7-1.4"/><path d="M8.6 7.4c2.1.9 4.7.9 6.8 0"/><path d="M8.6 7.4C5.6 10 4.6 13.6 5.1 16.6c.4 2.5 2.6 3.9 6.9 3.9s6.5-1.4 6.9-3.9c.5-3-.5-6.6-3.5-9.2"/><path d="M10.9 8.5l-1.5 2M13.1 8.5l1.5 2"/></svg>
+    <span>주운 병</span>
+  </button>
+</nav>
+<style>
+.dock{background:rgba(29,27,23,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(232,214,180,.24);box-shadow:0 3px 18px rgba(0,0,0,.1),inset 0 1px 0 rgba(255,245,221,.04);color:#eee2cb;position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:6px;padding:6px 20px;border-radius:32px}
+.dock button{position:relative;display:flex;flex-direction:column;align-items:center;white-space:nowrap;gap:5px;min-width:78px;padding:10px 12px 8px;border:0;border-radius:24px;background:transparent;font-size:12px;font-weight:500;letter-spacing:-.01em;transition:background .2s}
+.dock button:hover{background:rgba(239,228,206,.09)}
+.dock button:active{background:rgba(239,228,206,.15)}
+.dock svg{width:24px;height:24px}
+.dot{position:absolute;top:8px;right:16px;width:9px;height:9px;border-radius:50%;background:#ff7a59;box-shadow:0 0 0 2px rgba(29,27,23,.9)}
+.dock button{color:#eee2cb}
+@media (max-width:480px){.dock{width:calc(100% - 24px);padding:6px 12px;gap:2px}.dock button{flex:1;min-width:0;padding:10px 4px 8px}.hint{font-size:12px}}
+</style>
+
+<div class="scrim" id="writeSheet" hidden>
+  <div class="panel glass" role="dialog" aria-modal="true" aria-labelledby="writeTitle">
+    <div class="panel-head"><h2 id="writeTitle">마음을 병에 담기</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="sub">고민, 걱정, 비밀 무엇이든 괜찮아요. 이름은 남지 않고, 누가 썼는지 아무도 알 수 없어요.</p>
+    <textarea id="writeText" class="paper-input" maxlength="300" rows="6" placeholder="아무도 모르게, 하고 싶었던 말을 적어보세요." aria-label="병에 넣을 글"></textarea>
+    <div class="row"><span class="count" id="writeCount">0 / 300</span></div>
+    <p class="err" id="writeErr" role="alert" hidden></p>
+    <div class="actions"><button type="button" class="btn ghost" data-close>닫기</button><button type="button" class="btn primary" id="sendBtn" disabled>병 띄우기</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="readSheet" hidden>
+  <div class="panel glass" role="dialog" aria-modal="true" aria-labelledby="readTitle">
+    <div class="panel-head"><h2 id="readTitle">멀리서 온 병</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <article class="paper"><p id="readText"></p><footer id="readMeta"></footer></article>
+    <label class="lbl2" for="replyText">댓글 남기기 <span>(선택)</span></label>
+    <textarea id="replyText" class="dark-input" maxlength="200" rows="3" placeholder="따뜻한 한마디를 남겨보세요."></textarea>
+    <p class="err" id="replyErr" role="alert" hidden></p>
+    <p class="sub small">댓글은 이 병을 띄운 사람의 ‘내가 띄운 병’에서만 보여요. 나에게 답장이 돌아오지는 않아요. 댓글을 남긴 병은 ‘주운 병’에 남아요.</p>
+    <div class="actions"><button type="button" class="btn ghost" id="passBtn">읽고 흘려보내기</button><button type="button" class="btn primary" id="replyBtn" disabled>댓글 남기고 흘려보내기</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="pickedSheet" hidden>
+  <div class="panel glass" role="dialog" aria-modal="true" aria-labelledby="pickedTitle">
+    <div class="panel-head"><h2 id="pickedTitle">주운 병</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="sub">내가 댓글을 남긴 병만 여기에 남아요. 읽기만 하고 흘려보낸 병은 바다로 돌아가요.</p>
+    <ul class="list" id="pickedList"></ul>
+  </div>
+</div>
+
+<div class="scrim" id="mineSheet" hidden>
+  <div class="panel glass" role="dialog" aria-modal="true" aria-labelledby="mineTitle">
+    <div class="panel-head"><h2 id="mineTitle">내가 띄운 병</h2><button type="button" class="x" data-close aria-label="닫기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="sub">내 병에 달린 댓글은 여기서만 볼 수 있어요. 쓴 사람은 알 수 없어요.</p>
+    <ul class="list" id="mineList"></ul>
+  </div>
+</div>
+<div class="scrim" id="noticeSheet" hidden>
+  <div class="panel glass" role="alertdialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <div class="panel-head"><h2 id="noticeTitle"></h2></div>
+    <div id="noticeBody"></div>
+    <div class="actions" id="noticeActions"></div>
+  </div>
+</div>
+<style>
+.scrim{position:fixed;inset:0;z-index:10;display:flex;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:rgba(4,12,26,.5);animation:fade .25s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.panel{width:min(520px,100%);max-height:min(88%,760px);overflow:auto;border-radius:28px;padding:22px 20px 18px;background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.04) 55%),rgba(10,28,50,.74);-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5);animation:rise .3s ease-out}
+@media (min-width:640px){.scrim{align-items:center}}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+h2{margin:0;font-size:18px;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+.x{display:grid;place-items:center;padding:0;width:34px;height:34px;border:1px solid rgba(255,255,255,.28);border-radius:50%;background:rgba(255,255,255,.1)}
+.x:hover{background:rgba(255,255,255,.2)}
+.sub{margin:0 0 14px;font-size:13.5px;line-height:1.6;color:var(--ink-soft)}
+.sub.small{font-size:12.5px;margin:8px 0 14px}
+.paper-input,.paper{background:var(--paper);color:var(--paper-ink);font-family:var(--hand);border-radius:14px;
+background-image:repeating-linear-gradient(transparent 0 33px,rgba(120,90,50,.16) 33px 34px);background-position:0 14px}
+.paper-input{background-position:0 12px;background-attachment:local}
+.paper-input{display:block;width:100%;border:0;padding:12px 18px;font-size:22px;line-height:34px;resize:none;min-height:176px}
+.paper-input::placeholder{color:rgba(58,47,34,.45)}
+.paper-input:focus-visible{outline:2px solid var(--amber)}
+.row{display:flex;justify-content:flex-end;margin:8px 2px 0}
+.count{font-size:12px;color:rgba(243,248,251,.62);font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.btn{height:46px;padding:0 20px;border-radius:16px;border:1px solid rgba(255,255,255,.28);font-size:14px;font-weight:600;letter-spacing:-.01em;transition:opacity .2s,background .2s,transform .15s}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.btn.ghost:hover{background:rgba(255,255,255,.18)}
+.btn.primary{background:linear-gradient(180deg,#ffdc98,#f3b25a);border-color:rgba(255,236,196,.8);color:#2e1c06;box-shadow:0 6px 20px rgba(243,178,90,.35),inset 0 1px 0 rgba(255,255,255,.7)}
+.btn.primary:hover{background:linear-gradient(180deg,#ffe4ae,#f7bd6c)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.paper{padding:14px 20px 12px;transform:rotate(-.4deg);box-shadow:0 6px 18px rgba(0,0,0,.28);margin:6px 0 18px}
+.paper p{margin:0;font-size:23px;line-height:34px;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.paper footer{margin-top:8px;font-family:var(--ui);font-size:12px;color:rgba(58,47,34,.68);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lbl2{display:block;margin-bottom:8px;font-size:13.5px;font-weight:600}
+.lbl2 span{font-weight:400;opacity:.65}
+.dark-input{display:block;width:100%;resize:none;border-radius:16px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);color:var(--ink);padding:12px 14px;font:inherit;font-size:14.5px;line-height:1.55}
+.dark-input::placeholder{color:rgba(243,248,251,.5)}
+.tag{display:inline-block;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600;background:rgba(58,47,34,.12);color:rgba(58,47,34,.75)}
+.list .tag,.reply .tag{background:rgba(255,255,255,.16);color:rgba(243,248,251,.82)}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.item{border:1px solid rgba(255,255,255,.2);border-radius:20px;background:rgba(255,255,255,.07);overflow:hidden}
+.item-head{display:flex;flex-direction:column;gap:6px;width:100%;text-align:left;padding:14px 16px;border:0;background:transparent}
+.item-head:hover{background:rgba(255,255,255,.06)}
+.item-head[aria-expanded=true] .snip{display:none}
+.snip{font-size:14.5px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{font-size:12px;color:rgba(243,248,251,.66);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.meta .badge{padding:2px 8px;border-radius:8px;background:rgba(255,201,120,.2);color:var(--amber);font-weight:600}
+.item-body{padding:2px 16px 16px}
+.item-body .paper{margin:4px 0 14px}
+.replies{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.reply{padding:11px 14px;border-radius:16px;background:rgba(255,255,255,.09);font-size:14px;line-height:1.55}
+.reply small{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:rgba(243,248,251,.62)}
+.reply .new{background:var(--amber);color:#2e1c06;padding:1px 7px;border-radius:8px;font-weight:700}
+.empty{font-size:13px;color:rgba(243,248,251,.64);margin:0}
+.err{margin:8px 2px 0;font-size:13px;line-height:1.5;color:#ffb199}
+#noticeSheet{z-index:12}
+a.btn{display:inline-grid;place-items:center;text-decoration:none;color:inherit}
+.notice-lines{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:8px}
+.notice-lines li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.08);font-size:14px;line-height:1.45}
+.notice-lines li small{display:block;font-size:12px;color:rgba(243,248,251,.64)}
+.notice-lines .btn{height:38px;padding:0 14px;white-space:nowrap}
+.reportbtn{margin-left:auto;border:0;background:transparent;font:inherit;font-size:12px;color:inherit;opacity:.65;text-decoration:underline;padding:2px 4px;cursor:pointer}
+.reportbtn:hover{opacity:1}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/rules.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s)};
+function h(tag,attrs){var e=document.createElement(tag);attrs=attrs||{};for(var k in attrs){if(k==='class')e.className=attrs[k];else if(k==='text')e.textContent=attrs[k];else e.setAttribute(k,attrs[k])}
+  for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c==null)continue;e.append(c.nodeType?c:document.createTextNode(c))}return e}
+var HOUR=3600e3,DAY=24*HOUR;
+function rel(ts){var d=Date.now()-ts;if(d<60e3)return '방금';if(d<HOUR)return Math.floor(d/60e3)+'분 전';if(d<DAY)return Math.floor(d/HOUR)+'시간 전';return Math.floor(d/DAY)+'일 전'}
+
+/* ---------- 서버 통신 ---------- */
+var R=window.GohaeRules;
+var NETERR='연결이 잘 안 돼요. 잠시 뒤 다시 시도해 주세요.';
+var LINKMSG='링크는 넣을 수 없어요. 주소를 지우고 다시 시도해 주세요.';
+/* 익명 번호: 처음 들어오면 무작위 열쇠를 만들어 이 브라우저에만 보관합니다. 이름·이메일은 받지 않아요. */
+function getToken(){var t=null;try{t=localStorage.getItem('gohae-token')}catch(e){}
+  if(!t||!/^[a-f0-9]{48,128}$/.test(t)){var a=new Uint8Array(32);crypto.getRandomValues(a);t=Array.prototype.map.call(a,function(x){return('0'+x.toString(16)).slice(-2)}).join('');try{localStorage.setItem('gohae-token',t)}catch(e){}}
+  return t}
+var TOKEN=getToken();
+function api(path,opt){opt=opt||{};var init={method:opt.body?'POST':'GET',headers:{'x-token':TOKEN}};
+  if(opt.body){init.headers['content-type']='application/json';init.body=JSON.stringify(opt.body)}
+  return fetch(path,init).then(function(r){return r.json().catch(function(){return{}}).then(function(j){
+    if(!r.ok){var e=new Error(j.message||NETERR);e.code=j.error;throw e}return j})},
+    function(){var e=new Error(NETERR);e.code='net';throw e})}
+var mine=[];
+
+/* ---------- 알림 ---------- */
+var toastT;
+function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('on')},3800)}
+var hintDismissed=false,HINT_TXT=$('#hint span').textContent;
+function hideHint(){hintDismissed=true;$('#hint').hidden=true}
+$('#hintX').addEventListener('click',hideHint);
+
+/* ---------- 3D 장면 ---------- */
+var canvas=$('#sea'),sceneOK=false,scene,camera,renderer,bottles=[],ripples=[],T=0,nowMs=performance.now(),px=0;
+var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+var tscale=reduce?.3:1,AMBIENT=4,MOON;
+function sh(x){return -4.8+Math.sin(x*.06)*1.4+x*x*.0008+Math.sin(x*.23)*.3+Math.sin(x*.55+1)*.12}
+function waveH(x,z,t){var zz=z-sh(x),amp=Math.min(1,Math.max(.22,(4-zz)/10));
+  return (Math.sin(z*.34-t*.8)*.09+Math.sin(z*.17-t*.5+1.3)*.1+Math.sin(x*.21+z*.13)*.04)*amp}
+function sandH(x,z){var w=z-sh(x),b=Math.min(1,Math.max(0,(w-2)/4)),h=w>3?(w-3)*.22:(w-3)*.45;return h+(Math.sin(x*.21+z*.3)*.12+Math.sin(x*.07-z*.5)*.15)*b}
+function glowTex(){var c=document.createElement('canvas');c.width=c.height=64;var g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,214,140,.95)');r.addColorStop(.35,'rgba(255,190,100,.35)');r.addColorStop(1,'rgba(255,190,100,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+var water,waterPos,GEO,MAT,GLOW,foam=[];
+function initScene(){
+  if(typeof THREE==='undefined')return false;
+  try{renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,powerPreference:'high-performance'})}catch(e){return false}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  scene=new THREE.Scene();
+  scene.fog=new THREE.Fog(0x2b4a63,25,140);
+  camera=new THREE.PerspectiveCamera(55,1,.1,1000);camera.position.set(0,4.6,9);
+  MOON=new THREE.Vector3(-.3,.21,-.93).normalize();
+  /* sky */
+  var sky=new THREE.Mesh(new THREE.SphereGeometry(500,24,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,
+    uniforms:{top:{value:new THREE.Color(0x081428)},bot:{value:new THREE.Color(0x2b4a63)}},
+    vertexShader:'varying float vY;void main(){vY=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'uniform vec3 top;uniform vec3 bot;varying float vY;void main(){gl_FragColor=vec4(mix(bot,top,smoothstep(0.,.55,vY)),1.);}'}));
+  scene.add(sky);
+  var sp=[],i;for(i=0;i<520;i++){var th=Math.random()*Math.PI*2,el=.04+Math.random()*1.25,r=440;sp.push(Math.cos(th)*Math.cos(el)*r,Math.sin(el)*r,Math.sin(th)*Math.cos(el)*r)}
+  var sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+  scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xfff3d6,size:1.7,sizeAttenuation:false,transparent:true,opacity:.8,fog:false})));
+  var moon=new THREE.Mesh(new THREE.SphereGeometry(10,20,14),new THREE.MeshBasicMaterial({color:0xf6ecd2,fog:false}));moon.position.copy(MOON).multiplyScalar(400);scene.add(moon);
+  var mg=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(),color:0xcfe0ff,transparent:true,opacity:.45,depthWrite:false,fog:false}));mg.scale.set(150,150,1);mg.position.copy(moon.position);scene.add(mg);
+  /* lights */
+  scene.add(new THREE.HemisphereLight(0x8fb0d8,0x0b1a2a,.75));
+  var warm=new THREE.PointLight(0xffc98a,.4,40);warm.position.set(0,5,0);scene.add(warm);
+  var ml=new THREE.DirectionalLight(0xd6e4ff,.9);ml.position.copy(MOON).multiplyScalar(100);scene.add(ml);
+  /* far hills */
+  var hm=new THREE.MeshLambertMaterial({color:0x10243a});
+  [[-75,8,-118,34,26],[-22,5,-128,40,20],[62,9,-122,36,28]].forEach(function(a){var m=new THREE.Mesh(new THREE.ConeGeometry(a[3],a[4],5),hm);m.position.set(a[0],a[1],a[2]);scene.add(m)});
+  /* water */
+  var wg=new THREE.PlaneGeometry(320,320,110,110);wg.rotateX(-Math.PI/2);
+  water=new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,flatShading:true,roughness:.75,metalness:0}));
+  water.position.set(1.45,0,-60);waterPos=wg.attributes.position;scene.add(water);
+  (function(){var SEG=170,X0=-74,DX=148/SEG;
+    for(var k=0;k<4;k++){var g=new THREE.BufferGeometry(),pa=new Float32Array((SEG+1)*6),ix=[];
+      for(var q=0;q<SEG;q++){var a=q*2;ix.push(a,a+1,a+2,a+1,a+3,a+2)}
+      g.setAttribute('position',new THREE.BufferAttribute(pa,3));g.setIndex(ix);
+      var m=new THREE.MeshBasicMaterial({color:0xe4f1f4,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});
+      var me=new THREE.Mesh(g,m);me.frustumCulled=false;me.renderOrder=2;scene.add(me);foam.push({k:k,pa:pa,g:g,m:m,SEG:SEG,X0:X0,DX:DX})}})();
+  var wc=new Float32Array(waterPos.count*3),cd=new THREE.Color(0x1f4d70),cs=new THREE.Color(0x3f808d),cf=new THREE.Color(0xe3f0ee),ct=new THREE.Color();
+  for(i=0;i<waterPos.count;i++){var wzv=waterPos.getZ(i)-60-sh(waterPos.getX(i)),kk=Math.min(1,Math.max(0,(wzv+8)/11));kk=kk*kk*(3-2*kk);ct.copy(cd).lerp(cs,kk);wc[i*3]=ct.r;wc[i*3+1]=ct.g;wc[i*3+2]=ct.b}
+  wg.setAttribute('color',new THREE.BufferAttribute(wc,3));
+  /* beach */
+  var bg=new THREE.PlaneGeometry(320,64,80,32);bg.rotateX(-Math.PI/2);
+  var bp=bg.attributes.position,bc=new Float32Array(bp.count*3),dry=new THREE.Color(0xc2a276),wet=new THREE.Color(0x6e5d47),bt=new THREE.Color();
+  for(i=0;i<bp.count;i++){var bx=bp.getX(i),bz=bp.getZ(i)+20;bp.setY(i,sandH(bx,bz));
+    var bk=Math.min(1,Math.max(0,(bz-sh(bx)-3.2)/3.5)),jit=1+(Math.sin(i*12.9898)*43758.5453%1)*.07;bt.copy(wet).lerp(dry,bk).multiplyScalar(jit);bc[i*3]=bt.r;bc[i*3+1]=bt.g;bc[i*3+2]=bt.b}
+  bg.setAttribute('color',new THREE.BufferAttribute(bc,3));
+  var beach=new THREE.Mesh(bg,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.95,metalness:0}));beach.position.set(0,0,20);scene.add(beach);
+  var rockM=new THREE.MeshStandardMaterial({color:0x6f675b,flatShading:true,roughness:.9});
+  [[-11,1,.5],[-6.5,1.9,.34],[8,1.2,.42],[13,2.2,.55],[-17,.8,.4],[19,.9,.36]].forEach(function(a){var r=new THREE.Mesh(new THREE.IcosahedronGeometry(1,0),rockM);r.scale.set(a[2],a[2]*.6,a[2]*.85);r.position.set(a[0],sandH(a[0],a[1])+a[2]*.2,a[1]);r.rotation.y=a[0];scene.add(r)});
+  /* shared bottle parts */
+  GEO={body:new THREE.CylinderGeometry(.3,.3,.9,8),sh:new THREE.CylinderGeometry(.14,.3,.25,8),neck:new THREE.CylinderGeometry(.13,.13,.3,8),cork:new THREE.CylinderGeometry(.11,.09,.16,8),paper:new THREE.CylinderGeometry(.1,.1,.62,6),hit:new THREE.SphereGeometry(1.3,8,6),ring:new THREE.RingGeometry(.6,.8,36)};
+  MAT={glass:new THREE.MeshStandardMaterial({color:0xcdeee6,transparent:true,opacity:.42,roughness:.2,metalness:.1,flatShading:true,emissive:0x2a5a55,emissiveIntensity:.35,depthWrite:false}),
+    cork:new THREE.MeshStandardMaterial({color:0xb98a5a,flatShading:true,roughness:.9}),
+    paper:new THREE.MeshStandardMaterial({color:0xfff0d2,emissive:0xffc880,emissiveIntensity:.9,flatShading:true}),
+    hit:new THREE.MeshBasicMaterial({visible:false})};
+  GLOW=glowTex();
+  resize();window.addEventListener('resize',resize);
+  return true;
+}
+function resize(){if(!sceneOK&&!renderer)return;var w=window.innerWidth,hh=window.innerHeight;renderer.setSize(w,hh,false);camera.aspect=w/hh;camera.fov=camera.aspect<.8?72:55;camera.updateProjectionMatrix()}
+function bounds(){return camera.aspect<.8?3.4:8.5}
+var idCount=0;
+function makeBottle(){
+  var g=new THREE.Group(),inner=new THREE.Group(),model=new THREE.Group();g.add(inner);inner.add(model);model.position.y=-.35;
+  var a=new THREE.Mesh(GEO.body,MAT.glass),b=new THREE.Mesh(GEO.sh,MAT.glass),c=new THREE.Mesh(GEO.neck,MAT.glass),d=new THREE.Mesh(GEO.cork,MAT.cork),e=new THREE.Mesh(GEO.paper,MAT.paper);
+  b.position.y=.575;c.position.y=.85;d.position.y=1.06;e.position.y=-.02;e.rotation.z=.08;model.add(a,b,c,d,e);
+  var gm=new THREE.SpriteMaterial({map:GLOW,transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending,fog:false});
+  var glow=new THREE.Sprite(gm);glow.scale.set(2.8,2.8,1);g.add(glow);
+  var hit=new THREE.Mesh(GEO.hit,MAT.hit);g.add(hit);var bs=camera.aspect<.8?1.8:2.4;g.scale.setScalar(bs);
+  return{bs:bs,g:g,inner:inner,hit:hit,glow:glow,gm:gm}
+}
+function addBottle(msg,x,z,mode){
+  var o=makeBottle();o.id=++idCount;o.msg=msg;o.mode=mode;o.phase=Math.random()*6.28;o.dir=Math.random()<.5?-1:1;
+  o.arrivedAt=msg.arrivedAt||(msg.arrivedAt=Date.now());o.vx=(Math.random()*2-1)*.02;o.vz=.004+Math.random()*.006;o.g.position.set(x,waveH(x,z,T)+.1,z);scene.add(o.g);bottles.push(o);countUpdate();return o}
+function removeBottle(b){scene.remove(b.g);b.gm.dispose();var i=bottles.indexOf(b);if(i>-1)bottles.splice(i,1);countUpdate()}
+function seaCount(){var n=0;bottles.forEach(function(b){if(b.mode==='float'||b.mode==='incoming'||b.mode==='reading')n++});return n}
+function spawnOne(msg){var xr=bounds(),tx=(Math.random()*2-1)*xr*.9,tz=-4.5-Math.random()*9,sx=tx*1.8+(Math.random()*2-1)*6;var b=addBottle(msg,sx,-70,'incoming');b.tx=tx;b.tz=tz;b.sx=sx;b.sz=-70;b.g.scale.setScalar(b.bs*.6);b.gm.opacity=0}
+/* 서버에 "내 바다에 병이 4개가 되도록 채워 주세요"라고 요청하고, 아직 화면에 없는 병을 먼 곳에서 흘려보냅니다 */
+var spawning=false;
+function spawnIncoming(){if(!sceneOK||spawning)return;spawning=true;
+  api('/api/sea').then(function(d){var have={};bottles.forEach(function(b){if(b.msg.id)have[b.msg.id]=1});
+    var room=Math.max(0,AMBIENT-seaCount());
+    d.bottles.filter(function(m){return !have[m.id]}).slice(0,room).forEach(function(m,i){m.arrivedAt=m.assignedAt;setTimeout(function(){spawnOne(m)},i*1500)});
+    seaLoaded=true;countUpdate()
+  }).catch(function(){}).then(function(){spawning=false})}
+var seaLoaded=false,emptyHint=false;
+function countUpdate(){var n=seaCount();$('#count').textContent=n;
+  var hint=$('#hint'),span=$('#hint span');
+  if(seaLoaded&&n===0&&!emptyHint&&bottles.every(function(b){return b.mode!=='incoming'})){emptyHint=true;span.textContent='지금은 바다가 조용해요. 병을 띄우면 누군가에게 닿을 거예요.';hint.hidden=false}
+  else if(emptyHint&&n>0){emptyHint=false;span.textContent=HINT_TXT;hint.hidden=hintDismissed}}
+function ripple(x,z){var m=new THREE.Mesh(GEO.ring,new THREE.MeshBasicMaterial({color:0xcfe6f5,transparent:true,opacity:.7,depthWrite:false,fog:false,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.set(x,waveH(x,z,T)+.25,z);scene.add(m);ripples.push({m:m,t0:nowMs})}
+function launchSent(text){if(!sceneOK)return;var b=addBottle({text:text,at:Date.now()},0,0,'sent');b.sx=.6;b.sy=2.6;b.sz=4;b.ex=(Math.random()*2-1)*5;b.ez=-32;b.t0=nowMs;b.g.position.set(b.sx,b.sy,b.sz)}
+function update(dt){
+  var arr=waterPos.array,n=waterPos.count,wz=water.position.z,wx=water.position.x,i;
+  for(i=0;i<n;i++)arr[i*3+1]=waveH(arr[i*3]+wx,arr[i*3+2]+wz,T);
+  waterPos.needsUpdate=true;
+  foam.forEach(function(f){var k=f.k,edge=k===3,u=((T/8+k/3)%1),d=edge?-.3-.45*Math.sin(T*.75):9*(1-u),op=edge?.8:.55*Math.pow(Math.sin(Math.PI*u),.8),pa=f.pa,q,x,c,w,gp;
+    f.m.opacity=op;
+    for(q=0;q<=f.SEG;q++){x=f.X0+q*f.DX;
+      gp=edge?Math.max(.3,Math.min(1.3,.8+.5*Math.sin(x*.19)+.3*Math.sin(x*.53))):Math.max(0,Math.min(1.2,.5+.9*Math.sin(x*.13+k*2.3)+.4*Math.sin(x*.41+k)));
+      w=(edge?.8:.25+.55*(1-u))*gp;c=sh(x)+3-d;
+      var z1=c-w/2,z2=c+w/2;
+      pa[q*6]=x;pa[q*6+1]=Math.max(sandH(x,z1),waveH(x,z1,T))+.05;pa[q*6+2]=z1;
+      pa[q*6+3]=x;pa[q*6+4]=Math.max(sandH(x,z2),waveH(x,z2,T))+.05;pa[q*6+5]=z2}
+    f.g.attributes.position.needsUpdate=true});
+  for(i=bottles.length-1;i>=0;i--){
+    var b=bottles[i],p=b.g.position,drop=false;
+    if(b.mode==='incoming'){var fr=Math.max(0,Math.min(1,(b.tz-p.z)/(b.tz-b.sz))),v=2.1*Math.min(1,fr*2+.3)*(1+1.15*Math.sin(T*1.1+b.phase));
+      p.z=Math.max(b.sz,p.z+v*dt);fr=Math.max(0,Math.min(1,(b.tz-p.z)/(b.tz-b.sz)));
+      p.x=b.tx+(b.sx-b.tx)*fr+Math.sin(fr*8+b.phase)*.8*Math.min(1,fr*3);
+      var ap=Math.min(1,(1-fr)*5);b.gm.opacity=.75*ap;b.g.scale.setScalar(b.bs*(.6+.4*ap));
+      if(fr<.03){b.mode='float';b.g.scale.setScalar(b.bs);b.gm.opacity=.75;b.off=.7*Math.sin(T*.7+b.phase)}}
+    else if(b.mode==='float'){if(Date.now()-b.arrivedAt>DAY){b.mode='leaving';b.t0=nowMs}p.x+=b.vx*dt;p.z+=b.vz*dt;if(p.z>sh(p.x)+3.2||Math.abs(p.x)>bounds()+9)drop=true}
+    if(b.mode==='sent'){var u=Math.min(1,(nowMs-b.t0)/2600);p.x=b.sx+(b.ex-b.sx)*u;p.z=b.sz+(b.ez-b.sz)*u;p.y=b.sy+(waveH(b.ex,b.ez,T)+.1-b.sy)*u+Math.sin(Math.PI*u)*6;b.inner.rotation.x+=dt*5;b.inner.rotation.z=b.dir*1.25;
+      if(u>=1){b.mode='away';ripple(p.x,p.z);b.inner.rotation.x=0}}
+    else{
+      if(b.mode==='away'){p.z-=1.6*dt;p.x+=b.vx*dt;if(p.z<-118)drop=true}
+      p.y=waveH(p.x,p.z,T)+.1+(b.mode==='incoming'?.07*Math.sin(T*1.7+b.phase):0);
+      var s=1;
+      if(b.mode==='leaving'){s=1-(nowMs-b.t0)/1400;if(s<=0){removeBottle(b);setTimeout(spawnIncoming,900);continue}p.y-=(1-s)*1.2;b.g.scale.setScalar(b.bs*s)}
+      b.g.rotation.y=b.phase+Math.sin(T*.3+b.phase)*.4;
+      var ka=b.mode==='incoming'?3:1;b.inner.rotation.z=b.dir*(1.25+.04*ka*Math.sin(T*1.3+b.phase));b.inner.rotation.x=.05*ka*Math.sin(T*1.1+b.phase*2);
+      if(b.mode==='float'||b.mode==='reading'){var off=.7*Math.sin(T*.7+b.phase);p.z+=off-(b.off||0);b.off=off}
+    }
+    if(drop){removeBottle(b);if(b.mode==='float')spawnIncoming()}
+  }
+  for(i=ripples.length-1;i>=0;i--){var r=ripples[i],k=(nowMs-r.t0)/1400;if(k>=1){scene.remove(r.m);r.m.material.dispose();ripples.splice(i,1)}else{r.m.scale.setScalar(1+k*7);r.m.material.opacity=.7*(1-k)}}
+  camera.position.x+=(px*1.4-camera.position.x)*Math.min(1,dt*2);camera.position.y=4.6+Math.sin(T*.4)*.1;camera.lookAt(0,.2,-16);
+}
+var last=performance.now();
+function frame(now){nowMs=now;var dt=Math.min(.05,(now-last)/1000);last=now;T+=dt*tscale;update(dt);renderer.render(scene,camera);requestAnimationFrame(frame)}
+var ray,ndc;
+function pickAt(ev){var r=canvas.getBoundingClientRect();ndc.set((ev.clientX-r.left)/r.width*2-1,-((ev.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);
+  var objs=bottles.filter(function(b){return b.mode==='float'}).map(function(b){return b.hit});var hit=ray.intersectObjects(objs,false)[0];
+  return hit?bottles.filter(function(b){return b.hit===hit.object})[0]:null}
+
+sceneOK=initScene();
+if(sceneOK){
+  ray=new THREE.Raycaster();ndc=new THREE.Vector2();
+  var pos=[[-.55,-5.5],[.6,-9],[-.1,-13],[.85,-4]],xr0=bounds();
+  api('/api/sea').then(function(d){d.bottles.slice(0,AMBIENT).forEach(function(m,q){m.arrivedAt=m.assignedAt;addBottle(m,pos[q][0]*xr0,pos[q][1],'float')});seaLoaded=true;countUpdate()})
+    .catch(function(e){seaLoaded=true;toast(e.message);countUpdate()});
+  setInterval(function(){if(!document.hidden&&seaCount()<AMBIENT)spawnIncoming()},45000);
+  canvas.addEventListener('pointermove',function(ev){px=ev.clientX/window.innerWidth*2-1;var hb=ev.pointerType==='mouse'?pickAt(ev):null;canvas.style.cursor=hb?'pointer':'default';bottles.forEach(function(b){b.gm.opacity=b===hb?1:.75})});
+  canvas.addEventListener('pointerdown',function(ev){var b=pickAt(ev);if(b)openRead(b)});
+  requestAnimationFrame(frame);
+}else{
+  $('#hint span').textContent='이 기기에서는 3D 바다를 그릴 수 없어요.';$('#fbOpen').hidden=false;$('#fbOpen').addEventListener('click',function(){openRead(null)});
+  $('#countPill').hidden=true;
+}
+
+/* ---------- 시트(팝업) ---------- */
+var lastFocus=null,cur=null,curMsg=null,busy=false;
+function openSheet(id,focusSel){closeSheets(true);hideHint();lastFocus=document.activeElement;var el=$(id);el.hidden=false;var f=focusSel==='#writeText'?$(focusSel):el.querySelector('.panel');if(f){f.setAttribute('tabindex','-1');setTimeout(function(){f.focus({preventScroll:true})},30)}}
+function closeSheets(silent){
+  ['#writeSheet','#readSheet','#mineSheet','#pickedSheet'].forEach(function(s){$(s).hidden=true});
+  if(cur&&cur.mode==='reading')cur.mode='float';cur=null;countUpdate();
+  if(!silent&&lastFocus&&lastFocus.focus){try{lastFocus.focus()}catch(e){}}
+}
+document.querySelectorAll('.scrim').forEach(function(s){if(s.id==='noticeSheet')return;s.addEventListener('pointerdown',function(e){if(e.target===s)closeSheets()})});
+document.querySelectorAll('[data-close]').forEach(function(b){b.addEventListener('click',function(){closeSheets()})});
+document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(!$('#noticeSheet').hidden)closeNotice();else closeSheets()});
+function showErr(sel,msg){var e=$(sel);e.textContent=msg;e.hidden=false}
+function clearErr(sel){var e=$(sel);e.textContent='';e.hidden=true}
+
+/* 안내 창: 위기 안내, 연락처 안내, 신고 확인에 같이 씁니다. 아래에 열려 있는 팝업은 그대로 둡니다. */
+var noticeFocus=null;
+function closeNotice(){$('#noticeSheet').hidden=true;if(noticeFocus&&noticeFocus.focus){try{noticeFocus.focus()}catch(e){}}}
+function showNotice(o){
+  noticeFocus=document.activeElement;$('#noticeTitle').textContent=o.title;
+  var nb=$('#noticeBody');nb.replaceChildren();if(o.text)nb.append(h('p',{class:'sub',text:o.text}));if(o.lines)nb.append(o.lines);
+  var na=$('#noticeActions');na.replaceChildren();
+  o.actions.forEach(function(a){var b=h('button',{type:'button',class:'btn '+(a.cls||'ghost'),text:a.label});b.addEventListener('click',function(){closeNotice();if(a.fn)a.fn()});na.append(b)});
+  $('#noticeSheet').hidden=false;var p=$('#noticeSheet .panel');p.setAttribute('tabindex','-1');setTimeout(function(){p.focus({preventScroll:true})},30)}
+/* 힘든 마음을 쓴 글: 막지 않고 안내만 합니다 */
+function crisisNotice(next){
+  var ul=h('ul',{class:'notice-lines'},
+    h('li',{},h('span',{},'자살예방 상담전화 ',h('b',{text:'109'}),h('small',{text:'24시간 운영'})),h('a',{class:'btn ghost',href:'tel:109',text:'전화하기'})),
+    h('li',{},h('span',{},'정신건강 위기상담전화 ',h('b',{text:'1577-0199'}),h('small',{text:'24시간 운영'})),h('a',{class:'btn ghost',href:'tel:1577-0199',text:'전화하기'})));
+  showNotice({title:'혹시 많이 힘드신가요?',text:'지금 바로 이야기할 수 있는 곳이 있어요. 병은 그대로 띄우셔도 괜찮아요.',lines:ul,actions:[{label:'돌아가기'},{label:'병 띄우기',cls:'primary',fn:next}]})}
+/* 전화번호·이메일·주소: 막지 않고 안내만 합니다 */
+function contactNotice(next,okLabel){
+  showNotice({title:'연락처나 실명은 적지 않는 것이 좋아요',text:'전화번호, 이메일, 주소가 들어 있는 것 같아요. 글을 읽은 누군가가 연락할 수 있어요.',actions:[{label:'고쳐 쓰기'},{label:okLabel,cls:'primary',fn:next}]})}
+function confirmReport(type,id,done){
+  showNotice({title:'이 글을 신고할까요?',text:'신고된 글은 운영자가 확인해요. 여러 사람이 신고하면 바다에서 자동으로 숨겨져요.',actions:[{label:'취소'},{label:'신고하기',cls:'primary',fn:function(){
+    api('/api/report',{body:{type:type,id:id}}).then(function(){toast('신고했어요. 운영자가 확인할게요.');if(done)done()},function(e){toast(e.message)})}}]})}
+
+/* 병 띄우기 */
+var wt=$('#writeText'),sb=$('#sendBtn');
+wt.addEventListener('input',function(){$('#writeCount').textContent=wt.value.length+' / 300';sb.disabled=!wt.value.trim();clearErr('#writeErr')});
+$('#btnWrite').addEventListener('click',function(){openSheet('#writeSheet','#writeText')});
+function postBottle(text){
+  busy=true;sb.disabled=true;
+  api('/api/bottles',{body:{text:text}}).then(function(){
+    wt.value='';$('#writeCount').textContent='0 / 300';closeSheets();launchSent(text);
+    toast('병이 멀리 흘러가요. 누군가에게 닿을 거예요.');loadMine().catch(function(){});
+  },function(e){showErr('#writeErr',e.message)}).then(function(){busy=false;sb.disabled=!wt.value.trim()})}
+sb.addEventListener('click',function(){
+  var text=wt.value.trim();if(!text||busy)return;clearErr('#writeErr');
+  if(R.hasLink(text)){showErr('#writeErr',LINKMSG);return}
+  var steps=[];if(R.hasCrisis(text))steps.push(crisisNotice);if(R.hasContact(text))steps.push(function(n){contactNotice(n,'그대로 띄우기')});
+  (function run(i){if(i>=steps.length)return postBottle(text);steps[i](function(){run(i+1)})})(0)
+});
+
+/* 병 읽기 */
+var rt=$('#replyText'),rb=$('#replyBtn'),pb=$('#passBtn');
+function openRead(b){
+  if(b){showRead(b,b.msg);return}
+  api('/api/sea').then(function(d){var m=d.bottles[0];if(!m){toast('지금은 바다가 조용해요. 조금 뒤에 다시 와 주세요.');return}showRead(null,m)},function(e){toast(e.message)})}
+function showRead(b,msg){
+  curMsg=msg;$('#readText').textContent=msg.text;
+  var rep=h('button',{type:'button',class:'reportbtn',text:'신고'});
+  rep.addEventListener('click',function(){confirmReport('bottle',msg.id,function(){rep.remove()})});
+  $('#readMeta').replaceChildren(h('span',{text:rel(msg.at)+'에 띄운 병'}),msg.official?h('span',{class:'tag',text:'운영자의 병'}):null,rep);
+  rt.value='';rb.disabled=true;clearErr('#replyErr');openSheet('#readSheet','#passBtn');
+  cur=b;if(b&&b.mode==='float')b.mode='reading';countUpdate();
+}
+rt.addEventListener('input',function(){rb.disabled=busy||!rt.value.trim();clearErr('#replyErr')});
+function setBusy(on){busy=on;pb.disabled=on;rb.disabled=on||!rt.value.trim()}
+function finishRead(withReply){
+  if(busy||!curMsg)return;
+  var b=cur,msg=curMsg,txt=withReply?rt.value.trim():'';
+  if(withReply&&!txt)return;
+  clearErr('#replyErr');
+  function finish(){
+    if(txt)toast('댓글이 그 사람의 병에 전해졌어요. ‘주운 병’에서 다시 볼 수 있어요');
+    document.querySelectorAll('.scrim').forEach(function(s){s.hidden=true});
+    if(b){b.mode='leaving';b.t0=nowMs;countUpdate()}
+    cur=null;curMsg=null;
+    if(lastFocus&&lastFocus.focus){try{lastFocus.focus()}catch(e){}}
+  }
+  function go(){
+    setBusy(true);
+    api('/api/read',{body:{bottleId:msg.id,comment:txt||undefined}}).then(finish,function(e){if(e.code==='gone'){toast(e.message);finish()}else showErr('#replyErr',e.message)}).then(function(){setBusy(false)})
+  }
+  if(txt&&R.hasLink(txt)){showErr('#replyErr',LINKMSG);return}
+  if(txt&&R.hasContact(txt))contactNotice(go,'그대로 남기기');else go();
+}
+pb.addEventListener('click',function(){finishRead(false)});
+rb.addEventListener('click',function(){finishRead(true)});
+
+/* 내가 띄운 병 */
+function dotUpdate(){var any=mine.some(function(m){return m.replies.some(function(r){return r.fresh})});$('#dot').hidden=!any}
+function loadMine(){return api('/api/mine').then(function(d){mine=d.bottles;dotUpdate();return mine})}
+function renderMine(){
+  var list=$('#mineList');list.replaceChildren(h('li',{},h('p',{class:'empty',text:'불러오는 중이에요…'})));
+  loadMine().then(function(){if(!$('#mineSheet').hidden)drawMine(list)},function(e){list.replaceChildren(h('li',{},h('p',{class:'empty',text:e.message})))})}
+function drawMine(list){
+  list.replaceChildren();
+  if(!mine.length){list.append(h('li',{},h('p',{class:'empty',text:'아직 띄운 병이 없어요. 아래 ‘병 띄우기’로 첫 병을 띄워 보세요.'})));return}
+  mine.forEach(function(m,i){
+    var fresh=m.replies.filter(function(r){return r.fresh}).length;
+    var head=h('button',{type:'button',class:'item-head','aria-expanded':i===0?'true':'false'},
+      h('span',{class:'snip',text:m.text}),
+      h('span',{class:'meta'},h('span',{text:rel(m.at)}),
+        m.replies.length?h('span',{class:'badge',text:'댓글 '+m.replies.length}):null,
+        fresh?h('span',{class:'badge',text:'새 댓글 '+fresh}):null));
+    var paper=h('article',{class:'paper'},h('p',{text:m.text}));
+    var rl=h('ul',{class:'replies'});
+    if(m.replies.length)m.replies.slice().reverse().forEach(function(r){
+      var li=h('li',{class:'reply'});
+      var rep=h('button',{type:'button',class:'reportbtn',text:'신고'});
+      rep.addEventListener('click',function(){confirmReport('comment',r.id,function(){li.remove()})});
+      li.append(h('span',{text:r.text}),h('small',{},h('span',{text:'익명의 누군가 · '+rel(r.at)}),r.fresh?h('span',{class:'new',text:'NEW'}):null,rep));
+      rl.append(li)});
+    else rl.append(h('li',{},h('p',{class:'empty',text:'아직 댓글이 없어요. 병이 누군가에게 닿으면 여기에 나타나요.'})));
+    var body=h('div',{class:'item-body'},paper,rl);body.hidden=i!==0;
+    head.addEventListener('click',function(){var open=body.hidden;body.hidden=!open;head.setAttribute('aria-expanded',open?'true':'false')});
+    list.append(h('li',{class:'item'},head,body));
+  });
+  /* 화면에 보여 준 새 댓글만 '본 것'으로 처리 → 붉은 점과 NEW 가 사라짐 */
+  var seen=[];mine.forEach(function(m){m.replies.forEach(function(r){if(r.fresh){seen.push(r.id);r.fresh=false}})});
+  dotUpdate();if(seen.length)api('/api/mine',{body:{ids:seen}}).catch(function(){});
+}
+$('#btnMine').addEventListener('click',function(){renderMine();openSheet('#mineSheet')});
+
+/* 주운 병 (내가 댓글을 남긴 병만) */
+function renderPicked(){
+  var list=$('#pickedList');list.replaceChildren(h('li',{},h('p',{class:'empty',text:'불러오는 중이에요…'})));
+  api('/api/picked').then(function(d){
+    if($('#pickedSheet').hidden)return;
+    list.replaceChildren();
+    if(!d.bottles.length){list.append(h('li',{},h('p',{class:'empty',text:'아직 댓글을 남긴 병이 없어요. 바다에서 병을 열어 댓글을 남기면 여기에 남아요.'})));return}
+    d.bottles.forEach(function(m,i){
+      var head=h('button',{type:'button',class:'item-head','aria-expanded':i===0?'true':'false'},
+        h('span',{class:'snip',text:m.text}),
+        h('span',{class:'meta'},h('span',{text:rel(m.repliedAt)+'에 댓글'}),h('span',{class:'badge',text:'내 댓글 남김'}),m.official?h('span',{class:'tag',text:'운영자의 병'}):null));
+      var paper=h('article',{class:'paper'},h('p',{text:m.text}),h('footer',{},h('span',{text:rel(m.at)+'에 띄운 병'})));
+      var rl=h('ul',{class:'replies'},h('li',{class:'reply'},h('span',{text:m.myReply}),h('small',{},h('span',{text:'내가 남긴 댓글 · '+rel(m.repliedAt)}))));
+      var body=h('div',{class:'item-body'},paper,rl);body.hidden=i!==0;
+      head.addEventListener('click',function(){var open=body.hidden;body.hidden=!open;head.setAttribute('aria-expanded',open?'true':'false')});
+      list.append(h('li',{class:'item'},head,body));
+    });
+  },function(e){list.replaceChildren(h('li',{},h('p',{class:'empty',text:e.message})))})
+}
+$('#btnPicked').addEventListener('click',function(){renderPicked();openSheet('#pickedSheet')});
+
+/* 새 댓글 알림: 접속해 있는 동안 1분마다 확인합니다 (별도 알림은 보내지 않음) */
+function pollMine(){if(!document.hidden&&$('#mineSheet').hidden)loadMine().catch(function(){})}
+loadMine().catch(function(){});
+setInterval(pollMine,60000);
+document.addEventListener('visibilitychange',pollMine);
+})();
+</script>
+</body>
+</html>

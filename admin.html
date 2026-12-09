@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>고해 운영자</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0b1a30;color:#f3f8fb;font:15px/1.55 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;padding:20px}
+main{max-width:760px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 10px}
+p.small{margin:0;color:rgba(243,248,251,.65);font-size:13px}
+input,textarea,button{font:inherit;color:inherit}
+input,textarea{width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:10px 12px}
+textarea{resize:vertical;min-height:90px}
+button{cursor:pointer;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);border-radius:10px;padding:7px 12px}
+button:hover{background:rgba(255,255,255,.2)}
+button.primary{background:#f3b25a;color:#2e1c06;border-color:#ffdc98;font-weight:600}
+button.danger{border-color:#ff7a59;color:#ffb3a0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card{border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:12px 14px;margin:8px 0;background:rgba(255,255,255,.05)}
+.card.hid{opacity:.6}
+.card .t{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px}
+.meta{font-size:12.5px;color:rgba(243,248,251,.65)}
+.badge{display:inline-block;padding:1px 8px;border-radius:8px;background:rgba(255,122,89,.25);color:#ffb3a0;font-size:12px;margin-right:6px}
+.badge.ok{background:rgba(255,201,120,.2);color:#ffc978}
+#msg{position:sticky;top:8px;margin:10px 0;padding:8px 12px;border-radius:10px;background:rgba(255,201,120,.2);display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>고해 운영자</h1>
+  <p class="small">신고된 글을 확인하고, 운영자 병을 바다에 띄웁니다.</p>
+  <div id="msg" role="status"></div>
+
+  <section id="login">
+    <h2>비밀번호</h2>
+    <div class="row"><input id="pw" type="password" autocomplete="current-password" placeholder="운영자 비밀번호" style="flex:1;min-width:200px"><button class="primary" id="loginBtn">들어가기</button></div>
+  </section>
+
+  <section id="app" hidden>
+    <div class="row" style="justify-content:space-between"><p class="small" id="totals"></p><button id="refresh">새로고침</button></div>
+
+    <h2>운영자 병 띄우기</h2>
+    <p class="small" style="margin-bottom:8px">여기서 쓴 병은 사용자에게 "운영자의 병"이라고 표시되어 바다에 도착합니다. 오래된 병부터 도착하므로 먼저 띄운 병이 먼저 도착합니다.</p>
+    <textarea id="offText" maxlength="300" placeholder="운영자의 병에 담을 글 (300자까지)"></textarea>
+    <div class="row" style="margin-top:8px;justify-content:space-between"><span class="small" id="offCount">0 / 300</span><button class="primary" id="offBtn">운영자 병 띄우기</button></div>
+
+    <h2>신고·숨김·운영자 병</h2><div id="bottles"></div>
+    <h2>신고되었거나 숨겨진 댓글</h2><div id="comments"></div>
+  </section>
+</main>
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)};
+function h(t,a){var e=document.createElement(t);a=a||{};for(var k in a){if(k==='class')e.className=a[k];else if(k==='text')e.textContent=a[k];else e.setAttribute(k,a[k])}for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c!=null)e.append(c.nodeType?c:document.createTextNode(c))}return e}
+var pw=sessionStorage.getItem('gohae-admin')||'';
+function say(m){var el=$('#msg');el.textContent=m;el.style.display='block';clearTimeout(say.t);say.t=setTimeout(function(){el.style.display='none'},3500)}
+function call(method,body){return fetch('/api/admin',{method:method,headers:{'x-admin-password':pw,'content-type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.message||'오류');return j})})}
+function when(ts){return new Date(ts).toLocaleString('ko-KR')}
+function act(a,t,id,label,cls){return h('button',{class:cls||'',text:label,type:'button'})}
+function card(item,target){
+  var c=h('div',{class:'card'+(item.hidden?' hid':'')});
+  c.append(h('p',{class:'t',text:item.text}));
+  var meta=h('div',{class:'meta'});
+  if(item.reports)meta.append(h('span',{class:'badge',text:'신고 '+item.reports}));
+  if(item.hidden)meta.append(h('span',{class:'badge',text:'숨김'}));
+  if(item.official)meta.append(h('span',{class:'badge ok',text:'운영자 병'}));
+  meta.append(when(item.at)+(target==='bottle'?' · 도착 '+item.arrived+'명':''));
+  c.append(meta);
+  var row=h('div',{class:'row',style:'margin-top:8px'});
+  function btn(label,action,cls,ask){var b=h('button',{type:'button',class:cls||'',text:label});b.onclick=function(){if(ask&&!confirm(ask))return;call('POST',{action:action,target:target,id:item.id}).then(function(){say('처리했어요');load()}).catch(function(e){say(e.message)})};row.append(b)}
+  btn(item.hidden?'다시 보이기':'숨기기',item.hidden?'unhide':'hide');
+  btn('완전히 삭제','delete','danger','정말 삭제할까요? 되돌릴 수 없어요.');
+  c.append(row);return c}
+function load(){
+  call('GET').then(function(d){
+    $('#login').hidden=true;$('#app').hidden=false;sessionStorage.setItem('gohae-admin',pw);
+    $('#totals').textContent='전체 병 '+d.totals.bottles+'개 · 신고 '+d.totals.reports+'건';
+    var b=$('#bottles'),c=$('#comments');b.replaceChildren();c.replaceChildren();
+    d.bottles.forEach(function(x){b.append(card(x,'bottle'))});
+    d.comments.forEach(function(x){c.append(card(x,'comment'))});
+    if(!d.bottles.length)b.append(h('p',{class:'small',text:'아직 없어요.'}));
+    if(!d.comments.length)c.append(h('p',{class:'small',text:'아직 없어요.'}));
+  }).catch(function(e){sessionStorage.removeItem('gohae-admin');$('#login').hidden=false;$('#app').hidden=true;say(e.message)})}
+$('#loginBtn').onclick=function(){pw=$('#pw').value;load()};
+$('#pw').addEventListener('keydown',function(e){if(e.key==='Enter'){pw=$('#pw').value;load()}});
+$('#refresh').onclick=load;
+$('#offText').addEventListener('input',function(){$('#offCount').textContent=$('#offText').value.length+' / 300'});
+$('#offBtn').onclick=function(){var t=$('#offText').value.trim();if(!t)return;call('POST',{action:'create_official',text:t}).then(function(){$('#offText').value='';$('#offCount').textContent='0 / 300';say('운영자 병을 띄웠어요');load()}).catch(function(e){say(e.message)})};
+if(pw)load();
+})();
+</script>
+</body>
+</html>

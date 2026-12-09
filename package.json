@@ -1,0 +1,13 @@
+{
+  "name": "gohae",
+  "version": "1.0.0",
+  "private": true,
+  "description": "고해(告海) - 익명으로 유리병 편지를 주고받는 웹 서비스",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node test/rules.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0"
+  }
+}
