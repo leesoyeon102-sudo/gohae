@@ -558,8 +558,8 @@ setInterval(pollMine,60000);
 document.addEventListener('visibilitychange',pollMine);
 
 /* ---------- 파도 소리 ----------
-   오디오 파일 없이 브라우저가 직접 만들어 냅니다. 소음을 부드럽게 깎아서(필터),
-   서로 다른 박자로 크기가 커졌다 작아지게(LFO) 겹쳐 밀려왔다 빠지는 파도처럼 들리게 함.
+   오디오 파일 없이 브라우저가 직접 만들어 냅니다. 소음을 깎아서 "철썩" 하는 파도 한 번을 만들고,
+   4~8초 간격으로 불규칙하게 반복함(쉬지 않고 이어지는 소리가 아님).
    브라우저는 사용자가 화면을 한 번 누르기 전에는 소리를 못 내게 막으므로, 첫 터치/클릭/키 입력 때 시작. */
 var AC=window.AudioContext||window.webkitAudioContext,aud=null,soundOn=true,SND_KEY='gohae-sound',sndBtn=$('#soundBtn');
 try{soundOn=localStorage.getItem(SND_KEY)!=='off'}catch(e){}
@@ -573,28 +573,39 @@ function buildAudio(){
   if(!AC)return false;
   try{
     var ctx=new AC(),master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
-    var buf=noiseBuf(ctx,9);
-    /* type 필터 종류, freq 중심 주파수, fDepth 박자에 따라 필터가 열리는 폭, base/gDepth 기본 크기와 밀려오는 폭, rate 박자(Hz, 0.09 = 약 11초), pan 좌우 */
-    function layer(type,freq,fDepth,base,gDepth,rate,pan,offset){
-      var src=ctx.createBufferSource();src.buffer=buf;src.loop=true;src.loopEnd=buf.duration-.5;
-      var fl=ctx.createBiquadFilter();fl.type=type;fl.frequency.value=freq;fl.Q.value=type==='bandpass'?.6:.4;
-      var g=ctx.createGain();g.gain.value=base;
-      var lfo=ctx.createOscillator();lfo.frequency.value=rate;
-      var ld=ctx.createGain();ld.gain.value=gDepth;lfo.connect(ld);ld.connect(g.gain);
-      if(fDepth){var lf=ctx.createGain();lf.gain.value=fDepth;lfo.connect(lf);lf.connect(fl.frequency)}
-      src.connect(fl);fl.connect(g);
-      if(ctx.createStereoPanner){var p=ctx.createStereoPanner();p.pan.value=pan;g.connect(p);p.connect(master)}else g.connect(master);
-      src.start(0,offset);lfo.start()}
-    layer('lowpass',420,260,.5,.42,.085,-.25,0);       /* 깊고 낮은 파도 */
-    layer('lowpass',700,340,.38,.32,.063,.3,3.1);      /* 다른 박자의 두 번째 파도 */
-    layer('bandpass',1900,500,.06,.05,.11,0,5.7);      /* 물거품 소리 */
-    aud={ctx:ctx,master:master};return true
+    var buf=noiseBuf(ctx,6);
+    /* 파도 한 번: "철썩" 하고 짧게 부딪혔다가, 물이 빠지며 잦아드는 소리. 사이사이는 거의 조용함 */
+    function wave(when,vol,pan){
+      var dur=2.4,src=ctx.createBufferSource();src.buffer=buf;
+      var lp=ctx.createBiquadFilter();lp.type='lowpass';lp.Q.value=.5;
+      lp.frequency.setValueAtTime(2800,when);lp.frequency.exponentialRampToValueAtTime(500,when+dur*.8);   /* 부딪힐 땐 또렷하다가 점점 먹먹해짐 */
+      var g=ctx.createGain();g.gain.setValueAtTime(0,when);
+      g.gain.linearRampToValueAtTime(vol,when+.06);           /* 철 */
+      g.gain.exponentialRampToValueAtTime(vol*.3,when+.4);    /* 썩 (한 번 꺾임) */
+      g.gain.exponentialRampToValueAtTime(.0008,when+dur);    /* 쏴… 잦아듦 */
+      src.connect(lp);lp.connect(g);
+      var out=g;if(ctx.createStereoPanner){var p=ctx.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
+      out.connect(master);
+      src.start(when,Math.random()*3);src.stop(when+dur+.1);
+      /* 부딪히는 순간의 묵직함을 아주 조금 */
+      var s2=ctx.createBufferSource();s2.buffer=buf;
+      var l2=ctx.createBiquadFilter();l2.type='lowpass';l2.frequency.value=240;
+      var g2=ctx.createGain();g2.gain.setValueAtTime(0,when);g2.gain.linearRampToValueAtTime(vol*.6,when+.05);g2.gain.exponentialRampToValueAtTime(.0008,when+.45);
+      s2.connect(l2);l2.connect(g2);g2.connect(master);s2.start(when,Math.random()*3);s2.stop(when+.55)}
+    /* 앞쪽 몇 초를 미리 예약해 두는 방식. 보통은 4~8초 쉬었다가 한 번, 가끔은 곧바로 한 번 더 */
+    var next=ctx.currentTime+.8;
+    var timer=setInterval(function(){
+      while(next<ctx.currentTime+1.5){
+        wave(next,.5+Math.random()*.4,(Math.random()*2-1)*.35);
+        next+=Math.random()<.3?1.8+Math.random()*1.2:4+Math.random()*4}
+    },400);
+    aud={ctx:ctx,master:master,timer:timer};return true
   }catch(e){aud=null;return false}}
 function fade(to,sec){var g=aud.master.gain,t=aud.ctx.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(to,t+sec)}
 function soundStart(){
   if(!soundOn)return;
   if(!aud&&!buildAudio())return;
-  var r=aud.ctx.resume();fade(MASTER_VOL,2.2);
+  var r=aud.ctx.resume();fade(MASTER_VOL,1);
   if(r&&r.then)r.then(unlockDone)}
 function soundStop(){if(!aud)return;fade(0,.5);var c=aud.ctx;setTimeout(function(){if(!soundOn&&c.state==='running')c.suspend()},700)}
 function paintSound(){sndBtn.setAttribute('aria-pressed',soundOn?'true':'false');sndBtn.setAttribute('aria-label',soundOn?'파도 소리 끄기':'파도 소리 켜기')}
